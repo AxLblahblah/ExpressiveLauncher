@@ -1,0 +1,37 @@
+name: Setup signing
+
+on:
+  workflow_dispatch:
+
+jobs:
+  generate-keystore:
+    name: Generate a test signing keystore
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+      - name: Generate keystore
+        run: |
+          mkdir signing
+          password=$(openssl rand -hex 32)
+          keytool -genkeypair \
+            -keystore signing/expressive-launcher-test.jks \
+            -storepass "$password" \
+            -keypass "$password" \
+            -alias expressive-launcher-test \
+            -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity 10000 \
+            -dname "CN=Expressive Launcher Test,O=Expressive Launcher,C=US"
+          {
+            echo "storePassword=$password"
+            echo "keyAlias=expressive-launcher-test"
+            echo "keyPassword=$password"
+          } > signing/credentials.txt
+          base64 -w0 signing/expressive-launcher-test.jks > signing/expressive-launcher-test.jks.b64
+      - name: Upload keystore (retained for 1 day)
+        uses: actions/upload-artifact@v4
+        with:
+          name: expressive-signing-keystore
+          path: signing/*
+          retention-days: 1
