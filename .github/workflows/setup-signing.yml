@@ -2,6 +2,9 @@ name: Setup signing
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['signing-request.txt']
 
 jobs:
   generate-keystore:
