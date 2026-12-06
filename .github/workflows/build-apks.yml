@@ -20,7 +20,7 @@ env:
 
 jobs:
   build-stock:
-    name: Expressive debug APK (stock manifest, installs on Android 16+)
+    name: Expressive APK (stock manifest, installs on Android 16+)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,15 +31,39 @@ jobs:
           distribution: 'zulu'
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build Expressive debug APK
-        run: ./gradlew $EXPRESSIVE_PROPS assembleLawnWithQuickstepExpressiveDebug
+      - name: Configure signing
+        env:
+          STORE_FILE_B64: ${{ secrets.EXPRESSIVE_RELEASE_STORE_FILE }}
+          STORE_PASSWORD: ${{ secrets.EXPRESSIVE_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EXPRESSIVE_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.EXPRESSIVE_RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$STORE_FILE_B64" ]; then
+            echo "$STORE_FILE_B64" | base64 -d > expressive-release.jks
+            {
+              echo "storeFile=$(pwd)/expressive-release.jks"
+              echo "storePassword=$STORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > keystore.properties
+            echo "Signing credentials found: building the signed QA variant"
+          else
+            echo "No signing credentials: falling back to the debug variant"
+          fi
+      - name: Build Expressive APK
+        run: |
+          if [ -f keystore.properties ]; then
+            ./gradlew $EXPRESSIVE_PROPS assembleLawnWithQuickstepExpressiveQa
+          else
+            ./gradlew $EXPRESSIVE_PROPS assembleLawnWithQuickstepExpressiveDebug
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: expressive-stock-debug-apk
+          name: expressive-stock-apk
           path: build/outputs/apk/**/*.apk
 
   build-android15:
-    name: Expressive debug APK for Android 15 (minSdk lowered to 35)
+    name: Expressive APK for Android 15 (minSdk lowered to 35)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,9 +79,33 @@ jobs:
           sed -i 's/android:minSdkVersion="37"/android:minSdkVersion="35"/' \
             android/AndroidManifest.xml android/quickstep/AndroidManifest-launcher.xml
           sed -i 's/minSdk = 37/minSdk = 35/g' android/build.gradle
-      - name: Build Expressive debug APK
-        run: ./gradlew $EXPRESSIVE_PROPS assembleLawnWithQuickstepExpressiveDebug
+      - name: Configure signing
+        env:
+          STORE_FILE_B64: ${{ secrets.EXPRESSIVE_RELEASE_STORE_FILE }}
+          STORE_PASSWORD: ${{ secrets.EXPRESSIVE_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.EXPRESSIVE_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.EXPRESSIVE_RELEASE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$STORE_FILE_B64" ]; then
+            echo "$STORE_FILE_B64" | base64 -d > expressive-release.jks
+            {
+              echo "storeFile=$(pwd)/expressive-release.jks"
+              echo "storePassword=$STORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > keystore.properties
+            echo "Signing credentials found: building the signed QA variant"
+          else
+            echo "No signing credentials: falling back to the debug variant"
+          fi
+      - name: Build Expressive APK
+        run: |
+          if [ -f keystore.properties ]; then
+            ./gradlew $EXPRESSIVE_PROPS assembleLawnWithQuickstepExpressiveQa
+          else
+            ./gradlew $EXPRESSIVE_PROPS assembleLawnWithQuickstepExpressiveDebug
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: expressive-android15-debug-apk
+          name: expressive-android15-apk
           path: build/outputs/apk/**/*.apk
