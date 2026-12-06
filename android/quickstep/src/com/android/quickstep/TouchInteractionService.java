@@ -212,6 +212,11 @@ public class TouchInteractionService extends Service {
             IDragAndDrop dragAndDrop = IDragAndDrop.Stub.asInterface(
                     bundle.getBinder(IDragAndDrop.DESCRIPTOR));
             MAIN_EXECUTOR.execute(() -> executeForTouchInteractionService(tis -> {
+                if (proxy != null && recentTasks == null) {
+                    Log.w(TAG, "SystemUI did not provide the shell recent tasks binder; "
+                            + "the Overview task list will stay empty until the device's "
+                            + "SystemUI or QuickSwitch integration exposes IRecentTasks");
+                }
                 SystemUiProxy.INSTANCE.get(tis).setProxy(proxy, pip,
                         null, splitscreen, onehanded, shellTransitions, startingWindow,
                         recentTasks, launcherUnlockAnimationController, backAnimation, desktopMode,
