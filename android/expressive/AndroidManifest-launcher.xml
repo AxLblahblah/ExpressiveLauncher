@@ -248,11 +248,11 @@ SystemUI remains responsible for Overview and gesture navigation.
 
         <service
             android:name="com.android.quickstep.TouchInteractionService"
-            tools:node="remove" />
+            tools:node="merge" />
 
         <activity
             android:name="com.android.quickstep.RecentsActivity"
-            tools:node="remove" />
+            tools:node="merge" />
         <activity
             android:name="com.android.quickstep.interaction.GestureSandboxActivity"
             tools:node="remove" />
@@ -280,9 +280,9 @@ SystemUI remains responsible for Overview and gesture navigation.
 
         <meta-data
             android:name="xyz.paphonb.quickstepswitcher.minSdk"
-            tools:node="remove" />
+            android:value="${quickstepMinSdk}" />
         <meta-data
             android:name="xyz.paphonb.quickstepswitcher.maxSdk"
-            tools:node="remove" />
+            android:value="${quickstepMaxSdk}" />
     </application>
 </manifest>
