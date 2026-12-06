@@ -1,0 +1,49 @@
+name: Build APKs
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-stock:
+    name: Stock debug APK (installs on Android 16+)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build debug APK
+        run: ./gradlew assembleLawnWithQuickstepGithubDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: expressive-stock-debug-apk
+          path: build/outputs/apk/**/*.apk
+
+  build-android15:
+    name: Android 15 debug APK (minSdk lowered to 35)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Lower minSdk to 35
+        run: |
+          sed -i 's/android:minSdkVersion="37"/android:minSdkVersion="35"/' \
+            android/AndroidManifest.xml android/quickstep/AndroidManifest-launcher.xml
+          sed -i 's/minSdk = 37/minSdk = 35/g' android/build.gradle
+      - name: Build debug APK
+        run: ./gradlew assembleLawnWithQuickstepGithubDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: expressive-android15-debug-apk
+          path: build/outputs/apk/**/*.apk
