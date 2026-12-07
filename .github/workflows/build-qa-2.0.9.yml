@@ -25,19 +25,38 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" >/dev/null 2>&1 || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -E "^  build-tools;3[5-9]" | head -5 || true
 
-      - name: Restore signing keystore
-        run: echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/keystore.jks"
+      # Throwaway debug keystore: generated on the first run, persisted as a workflow
+      # artifact ("signing-key") so later builds keep the same signature and can
+      # update in place. The password below is intentionally public.
+      - name: Restore or create signing keystore
+        id: key
         env:
-          KEYSTORE_B64: ${{ secrets.EXPRESSIVE_DEBUG_KEYSTORE_B64 }}
-
-      - name: Configure signing
+          GH_TOKEN: ${{ github.token }}
+          STORE_PASS: ExpressiveDebugThrowaway2026
         run: |
-          printf 'storeFile=keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "$STORE_PASS" "$KEY_ALIAS" "$KEY_PASS" > keystore.properties
-        env:
-          STORE_PASS: ${{ secrets.EXPRESSIVE_DEBUG_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.EXPRESSIVE_DEBUG_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.EXPRESSIVE_DEBUG_KEY_PASSWORD }}
+          ART_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=signing-key" --jq '.artifacts[0].id' 2>/dev/null || true)
+          if [ -n "$ART_ID" ] && [ "$ART_ID" != "null" ]; then
+            gh api "repos/${{ github.repository }}/actions/artifacts/$ART_ID/zip" > /tmp/key.zip
+            mkdir -p keystore && (cd keystore && unzip -o /tmp/key.zip)
+            echo "created=false" >> "$GITHUB_OUTPUT"
+          else
+            mkdir -p keystore
+            keytool -genkeypair -keystore keystore/expressive-debug.jks -alias expressive-debug \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$STORE_PASS" -keypass "$STORE_PASS" \
+              -dname "CN=Expressive Debug Build, OU=Dev, O=Debug" >/dev/null 2>&1
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+          printf 'storeFile=%s/keystore/expressive-debug.jks\nstorePassword=%s\nkeyAlias=expressive-debug\nkeyPassword=%s\n' \
+            "$GITHUB_WORKSPACE" "$STORE_PASS" "$STORE_PASS" > keystore.properties
+
+      - name: Upload signing keystore artifact
+        if: steps.key.outputs.created == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signing-key
+          path: keystore/expressive-debug.jks
+          retention-days: 90
 
       - name: Lower minSdk to 31 so the APK installs on Android 12+ devices
         run: |
