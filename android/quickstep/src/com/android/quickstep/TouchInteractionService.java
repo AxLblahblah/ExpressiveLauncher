@@ -48,6 +48,7 @@ import android.app.ActivityManager;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Region;
 import android.os.Bundle;
@@ -172,6 +173,13 @@ public class TouchInteractionService extends Service {
 //                Flags.FLAG_ENABLE_GESTURE_NAV_ON_CONNECTED_DISPLAYS);
 
     private final TISBinder mTISBinder = new TISBinder(this);
+
+    /**
+     * Set when the process lacks the privileged permissions a recents provider needs, e.g. when
+     * QuickSwitch has not provisioned the app into /system/priv-app yet. The service then stays
+     * alive but inert instead of crash-looping on the first privileged framework call.
+     */
+    private boolean mQuickstepInert;
 
     /**
      * Local ILauncherProxy implementation with some methods for local components
@@ -511,7 +519,7 @@ public class TouchInteractionService extends Service {
         private void executeForTouchInteractionService(
                 @NonNull Consumer<TouchInteractionService> tisConsumer) {
             TouchInteractionService tis = mTis.get();
-            if (tis == null) return;
+            if (tis == null || tis.mQuickstepInert) return;
             tisConsumer.accept(tis);
         }
 
@@ -745,6 +753,14 @@ public class TouchInteractionService extends Service {
         super.onCreate();
         Log.d(TAG, "onCreate: user=" + getUserId()
                 + " instance=" + System.identityHashCode(this));
+        if (checkSelfPermission("android.permission.MANAGE_ACTIVITY_TASKS")
+                != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "Missing MANAGE_ACTIVITY_TASKS: the launcher is not provisioned as the "
+                    + "system recents provider (QuickSwitch priv-app copy missing or stale). "
+                    + "Keeping TouchInteractionService inert instead of crashing.");
+            mQuickstepInert = true;
+            return;
+        }
         // Initialize anything here that is needed in direct boot mode.
         // Everything else should be initialized in onUserUnlocked() below.
         mDisplayRepository = LauncherDisplayRepository.getINSTANCE().get(this);
@@ -863,6 +879,7 @@ public class TouchInteractionService extends Service {
 
     @UiThread
     public void onUserUnlocked() {
+        if (mQuickstepInert) return;
         Log.d(TAG, "onUserUnlocked: userId=" + getUserId()
                 + " instance=" + System.identityHashCode(this));
         mOverviewComponentObserver = OverviewComponentObserver.INSTANCE.get(this);
@@ -974,6 +991,10 @@ public class TouchInteractionService extends Service {
     public void onDestroy() {
         Log.d(TAG, "onDestroy: user=" + getUserId()
                 + " instance=" + System.identityHashCode(this));
+        if (mQuickstepInert) {
+            super.onDestroy();
+            return;
+        }
         if (LockedUserState.get(this).isUserUnlocked()) {
             mInputConsumer.unregisterInputConsumer();
             mQuickstepKeyGestureEventsHandler.onDestroy();
