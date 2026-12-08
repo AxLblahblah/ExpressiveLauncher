@@ -1392,7 +1392,8 @@ public class TouchInteractionService extends Service {
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
-        if (!LockedUserState.get(this).isUserUnlocked()) {
+        if (mQuickstepInert || mOverviewComponentObserver == null
+                || !LockedUserState.get(this).isUserUnlocked()) {
             return;
         }
         // TODO (b/399094853): handle config updates for all connected displays (relevant only for
