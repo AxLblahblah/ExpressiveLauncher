@@ -63,9 +63,6 @@ SystemUI remains responsible for Overview and gesture navigation.
         android:protectionLevel="signature"
         tools:node="replace" />
 
-    <uses-permission
-        android:name="android.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS"
-        tools:node="remove" />
     <!-- Lawnchair: on Android 15 these carry protectionLevel "recents", so the framework
          grants them to whichever package the QuickSwitch overlay designates as the recents
          component. TouchInteractionService needs INTERNAL_SYSTEM_WINDOW during Dagger init

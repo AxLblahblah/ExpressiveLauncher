@@ -119,7 +119,12 @@ public final class TaskUtils {
      */
     public static void closeSystemWindowsAsync(String reason) {
         if (!LawnchairApp.isRecentsEnabled()) return;
-        UI_HELPER_EXECUTOR.execute(
-                () -> ActivityManagerWrapper.getInstance().closeSystemWindows(reason));
+        UI_HELPER_EXECUTOR.execute(() -> {
+            try {
+                ActivityManagerWrapper.getInstance().closeSystemWindows(reason);
+            } catch (SecurityException e) {
+                // Some ROMs deny BROADCAST_CLOSE_SYSTEM_DIALOGS to sideloaded launchers.
+            }
+        });
     }
 }
