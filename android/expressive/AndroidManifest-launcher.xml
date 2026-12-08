@@ -66,20 +66,11 @@ SystemUI remains responsible for Overview and gesture navigation.
     <uses-permission
         android:name="android.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS"
         tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.START_TASKS_FROM_RECENTS"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.REMOVE_TASKS"
-        tools:node="remove" />
+    <!-- Lawnchair: these four are protectionLevel "recents" on Android 15, so the framework
+         grants them to whichever package the QuickSwitch overlay designates as the recents
+         component. Keep the requests so the recents pipeline can function. -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.MANAGE_ACTIVITY_TASKS"
         tools:node="remove" />
     <uses-permission
         android:name="android.permission.INTERNAL_SYSTEM_WINDOW"
