@@ -366,11 +366,11 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
         if (containerInterface.getCreatedContainer()
                 instanceof RecentsWindowManager recentsWindowManager) {
             mRecentsAnimationStartPending = getSystemUiProxy().startRecentsActivity(intent, options,
-                    mCallbacks, gestureState.useSyntheticRecentsTransition(), null, mDisplayId);
+                    mCallbacks, gestureState.useSyntheticRecentsTransition(), mDisplayId);
             recentsWindowManager.startRecentsWindow(mCallbacks);
         } else {
             mRecentsAnimationStartPending = getSystemUiProxy().startRecentsActivity(intent,
-                    options, mCallbacks, false /* useSyntheticRecentsTransition */, null,
+                    options, mCallbacks, false /* useSyntheticRecentsTransition */,
                     mDisplayId);
         }
         if (mRecentsAnimationStartPending) {

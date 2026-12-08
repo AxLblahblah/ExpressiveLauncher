@@ -929,7 +929,6 @@ public class SplitSelectStateController {
                             .startRecentsActivity(
                                     mOverviewComponentObserver.getOverviewIntent(), options,
                                     callbacks, false /* useSyntheticRecentsTransition */,
-                                    withRecentsWct,
                                     ExternalDisplaysKt.getSafeDisplayId(taskInfo));
                 });
             } else {

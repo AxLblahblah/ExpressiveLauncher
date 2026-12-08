@@ -21,10 +21,21 @@ import static android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS;
 import static android.view.Display.INVALID_DISPLAY;
 
 import android.annotation.IntDef;
+import android.app.ActivityManager;
 import android.app.ActivityManager.RecentTaskInfo;
+import android.app.AppCompatTaskInfo;
+import android.app.PictureInPictureParams;
 import android.app.TaskInfo;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.LocusId;
+import android.content.pm.ActivityInfo;
+import android.content.res.Configuration;
+import android.graphics.Point;
+import android.graphics.Rect;
 import android.os.Parcel;
 import android.os.Parcelable;
+import android.window.WindowContainerToken;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -202,7 +213,7 @@ public class GroupedTaskInfo implements Parcelable {
         mTasks = new ArrayList();
         final int numTasks = parcel.readInt();
         for (int i = 0; i < numTasks; i++) {
-            mTasks.add(new TaskInfo(parcel));
+            mTasks.add(readTaskInfoFromParcel(parcel));
         }
         mGroupedTasks = parcel.createTypedArrayList(GroupedTaskInfo.CREATOR);
         mSplitBounds = parcel.readTypedObject(SplitBounds.CREATOR);
@@ -210,6 +221,59 @@ public class GroupedTaskInfo implements Parcelable {
         mMinimizedTaskIds = parcel.createIntArray();
     }
 
+    /**
+     * The QuickSwitch SystemUI port writes tasks in the Android 15 TaskInfo parcel layout, while
+     * the device framework reads Android 16 (which added effectiveUid after taskId), so
+     * constructing TaskInfo directly desyncs the parcel at baseIntent. Parse the Android 15
+     * layout here instead.
+     */
+    private static RecentTaskInfo readTaskInfoFromParcel(Parcel source) {
+        RecentTaskInfo info = new RecentTaskInfo();
+        info.userId = source.readInt();
+        info.taskId = source.readInt();
+        info.displayId = source.readInt();
+        info.isRunning = source.readBoolean();
+        info.baseIntent = source.readTypedObject(Intent.CREATOR);
+        info.baseActivity = readComponentNameFromParcel(source);
+        info.topActivity = readComponentNameFromParcel(source);
+        info.origActivity = readComponentNameFromParcel(source);
+        info.realActivity = readComponentNameFromParcel(source);
+        info.numActivities = source.readInt();
+        info.lastActiveTime = source.readLong();
+        info.taskDescription = source.readTypedObject(ActivityManager.TaskDescription.CREATOR);
+        info.supportsMultiWindow = source.readBoolean();
+        info.resizeMode = source.readInt();
+        info.configuration.setTo(Configuration.CREATOR.createFromParcel(source));
+        info.token = WindowContainerToken.CREATOR.createFromParcel(source);
+        info.topActivityType = source.readInt();
+        info.pictureInPictureParams = source.readTypedObject(PictureInPictureParams.CREATOR);
+        info.shouldDockBigOverlays = source.readBoolean();
+        info.launchIntoPipHostTaskId = source.readInt();
+        info.lastParentTaskIdBeforePip = source.readInt();
+        info.displayCutoutInsets = source.readTypedObject(Rect.CREATOR);
+        info.topActivityInfo = source.readTypedObject(ActivityInfo.CREATOR);
+        info.isResizeable = source.readBoolean();
+        info.minWidth = source.readInt();
+        info.minHeight = source.readInt();
+        info.defaultMinSize = source.readInt();
+        source.readBinderList(info.launchCookies);
+        info.positionInParent = source.readTypedObject(Point.CREATOR);
+        info.parentTaskId = source.readInt();
+        info.isFocused = source.readBoolean();
+        info.isVisible = source.readBoolean();
+        info.isVisibleRequested = source.readBoolean();
+        info.isSleeping = source.readBoolean();
+        info.mTopActivityLocusId = source.readTypedObject(LocusId.CREATOR);
+        info.displayAreaFeatureId = source.readInt();
+        info.isTopActivityTransparent = source.readBoolean();
+        info.appCompatTaskInfo = source.readTypedObject(AppCompatTaskInfo.CREATOR);
+        return info;
+    }
+
+    private static ComponentName readComponentNameFromParcel(Parcel source) {
+        String pkg = source.readString();
+        return pkg != null ? new ComponentName(pkg, source.readString()) : null;
+    }
     /**
      * If TYPE_MIXED, returns the root of the grouped tasks
      * For all other types, returns this task itself

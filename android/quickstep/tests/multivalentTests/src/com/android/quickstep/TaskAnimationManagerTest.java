@@ -109,7 +109,7 @@ public class TaskAnimationManagerTest {
                 ArgumentCaptor.forClass(ActivityOptions.class);
         verify(mSystemUiProxy)
                 .startRecentsActivity(any(), optionsCaptor.capture(), any(), anyBoolean(),
-                        any(), anyInt());
+                        anyInt());
         assertEquals(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS,
                 optionsCaptor.getValue().getPendingIntentBackgroundActivityStartMode());
     }
@@ -140,7 +140,7 @@ public class TaskAnimationManagerTest {
                 /* allowEnterPip= */ false);
 
         when(mSystemUiProxy
-                .startRecentsActivity(any(), any(), listenerCaptor.capture(), anyBoolean(), any(),
+                .startRecentsActivity(any(), any(), listenerCaptor.capture(), anyBoolean(),
                         anyInt()))
                 .thenReturn(true);
 
@@ -173,7 +173,7 @@ public class TaskAnimationManagerTest {
     public void testRecentsAnimationStartTimeout_cleansUpRecentsAnimation() {
         final GestureState gestureState = buildMockGestureState();
         when(mSystemUiProxy
-                .startRecentsActivity(any(), any(), any(), anyBoolean(), any(), anyInt()))
+                .startRecentsActivity(any(), any(), any(), anyBoolean(), anyInt()))
                 .thenReturn(true);
 
         runOnMainSync(() -> {
