@@ -66,44 +66,35 @@ SystemUI remains responsible for Overview and gesture navigation.
     <uses-permission
         android:name="android.permission.BROADCAST_CLOSE_SYSTEM_DIALOGS"
         tools:node="remove" />
-    <!-- Lawnchair: these four are protectionLevel "recents" on Android 15, so the framework
+    <!-- Lawnchair: on Android 15 these carry protectionLevel "recents", so the framework
          grants them to whichever package the QuickSwitch overlay designates as the recents
-         component. Keep the requests so the recents pipeline can function. -->
+         component. TouchInteractionService needs INTERNAL_SYSTEM_WINDOW during Dagger init
+         (WindowManagerService.shouldShowSystemDecors), and the rest back the gesture and
+         recents pipeline. Keep the requests so quickstep can function. -->
+    <uses-permission
+        android:name="android.permission.INTERNAL_SYSTEM_WINDOW" />
+    <uses-permission
+        android:name="android.permission.STATUS_BAR" />
+    <uses-permission
+        android:name="android.permission.STATUS_BAR_SERVICE" />
+    <uses-permission
+        android:name="android.permission.STOP_APP_SWITCHES" />
+    <uses-permission
+        android:name="android.permission.SET_ORIENTATION" />
+    <uses-permission
+        android:name="android.permission.READ_FRAME_BUFFER" />
+    <uses-permission
+        android:name="android.permission.MANAGE_ACCESSIBILITY" />
+    <uses-permission
+        android:name="android.permission.MONITOR_INPUT" />
+    <uses-permission
+        android:name="android.permission.ALLOW_SLIPPERY_TOUCHES" />
+    <uses-permission
+        android:name="android.permission.ACCESS_SHORTCUTS" />
+    <uses-permission
+        android:name="android.permission.SYSTEM_APPLICATION_OVERLAY" />
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.INTERNAL_SYSTEM_WINDOW"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.STATUS_BAR"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.STATUS_BAR_SERVICE"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.STOP_APP_SWITCHES"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.SET_ORIENTATION"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.READ_FRAME_BUFFER"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.MANAGE_ACCESSIBILITY"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.MONITOR_INPUT"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.ALLOW_SLIPPERY_TOUCHES"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.ACCESS_SHORTCUTS"
-        tools:node="remove" />
-    <uses-permission
-        android:name="android.permission.SYSTEM_APPLICATION_OVERLAY"
         tools:node="remove" />
     <uses-permission
         android:name="android.permission.ACCESS_HIDDEN_PROFILES_FULL"
@@ -135,11 +126,9 @@ SystemUI remains responsible for Overview and gesture navigation.
         android:name="android.permission.ACCESS_RESTRICTED_SETTINGS"
         tools:node="remove" />
     <uses-permission
-        android:name="android.permission.ROTATE_SURFACE_FLINGER"
-        tools:node="remove" />
+        android:name="android.permission.ROTATE_SURFACE_FLINGER" />
     <uses-permission
-        android:name="android.permission.WAKEUP_SURFACE_FLINGER"
-        tools:node="remove" />
+        android:name="android.permission.WAKEUP_SURFACE_FLINGER" />
     <uses-permission
         android:name="android.permission.CAPTURE_BLACKOUT_CONTENT"
         tools:node="remove" />
