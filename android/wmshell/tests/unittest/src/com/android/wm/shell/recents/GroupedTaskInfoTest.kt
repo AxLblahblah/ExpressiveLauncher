@@ -160,9 +160,12 @@ class GroupedTaskInfoTest : ShellTestCase() {
     @Test
     fun testParsingQuickSwitchWireFormat_singleTask() {
         val parcel = Parcel.obtain()
-        parcel.writeTypedArray(arrayOf(createTaskInfo(id = 1)), 0)
+        parcel.writeInt(1)
+        createTaskInfo(id = 1).writeTaskToParcel(parcel, 0)
+        parcel.writeInt(-1)
         parcel.writeTypedObject(null, 0)
         parcel.writeInt(TYPE_FULLSCREEN)
+        parcel.writeIntArray(null)
         parcel.setDataPosition(0)
         val taskInfoFromParcel: GroupedTaskInfo =
             GroupedTaskInfo.CREATOR.createFromParcel(parcel)
@@ -175,9 +178,13 @@ class GroupedTaskInfoTest : ShellTestCase() {
     @Test
     fun testParsingQuickSwitchWireFormat_splitTasks() {
         val parcel = Parcel.obtain()
-        parcel.writeTypedArray(arrayOf(createTaskInfo(id = 1), createTaskInfo(id = 2)), 0)
+        parcel.writeInt(2)
+        createTaskInfo(id = 1).writeTaskToParcel(parcel, 0)
+        createTaskInfo(id = 2).writeTaskToParcel(parcel, 0)
+        parcel.writeInt(-1)
         parcel.writeTypedObject(SplitBounds(Rect(), Rect(), 1, 2, SNAP_TO_2_50_50), 0)
         parcel.writeInt(TYPE_SPLIT)
+        parcel.writeIntArray(null)
         parcel.setDataPosition(0)
         val taskInfoFromParcel: GroupedTaskInfo =
             GroupedTaskInfo.CREATOR.createFromParcel(parcel)

@@ -420,10 +420,12 @@ public class RecentTasksList {
 
         boolean isFirstVisibleTaskFound = false;
         for (GroupedTaskInfo rawTask : rawTasks) {
-            // Defensive: skip entries that could not be parsed into a usable group. A MIXED
-            // group needs mGroupedTasks, which the QuickSwitch wire reader never populates,
-            // and an empty group has no primary task, both of which would crash below.
-            if (rawTask.getType() == GroupedTaskInfo.TYPE_MIXED
+            // Defensive: skip entries that could not be parsed into a usable group. Null
+            // entries come from typed-array elements past the end of a truncated reply parcel,
+            // a MIXED group needs mGroupedTasks, which the QuickSwitch wire reader never
+            // populates, and an empty group has no primary task, all of which would crash
+            // below.
+            if (rawTask == null || rawTask.getType() == GroupedTaskInfo.TYPE_MIXED
                     || rawTask.getTaskInfo1() == null) {
                 continue;
             }

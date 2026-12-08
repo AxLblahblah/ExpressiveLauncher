@@ -23,6 +23,7 @@ import static android.view.Display.INVALID_DISPLAY;
 import android.annotation.IntDef;
 import android.app.ActivityManager.RecentTaskInfo;
 import android.app.TaskInfo;
+import android.os.BadParcelableException;
 import android.os.Parcel;
 import android.util.Log;
 import android.os.Parcelable;
@@ -50,6 +51,8 @@ public class GroupedTaskInfo implements Parcelable {
     private static final String TAG = "GroupedTaskInfo";
 
     private static boolean sDumpedReplyParcel;
+
+    private static final int MAX_WIRE_TASK_COUNT = 32;
 
     public static final int TYPE_FULLSCREEN = 1;
     public static final int TYPE_SPLIT = 2;
@@ -201,27 +204,78 @@ public class GroupedTaskInfo implements Parcelable {
         }
     }
 
+    /**
+     * The QuickSwitch SystemUI port writes each recents entry as
+     * {@code [taskCount][TaskInfo.writeTaskToParcel bytes ...][groupedTypedList][SplitBounds]
+     * [type][minimizedTaskIds]}: an A16-style group without the desk fields, with each task
+     * written base-only instead of through RecentTaskInfo.writeToParcel. The tail disambiguates
+     * between the pre-desk shape (no groupedTypedList field) and the A16 shape (groupedTypedList
+     * written first, null on the recents wire) at runtime so either ROM snapshot parses.
+     * Tasks are decoded by replaying their bytes through a scratch parcel with an
+     * {@code [id][persistentId]} prefix prepended, so the device's own RecentTaskInfo reader
+     * parses its writer's bytes with exact version fidelity regardless of ROM modifications.
+     */
     protected GroupedTaskInfo(@NonNull Parcel parcel) {
-        // The QuickSwitch SystemUI port speaks the Android 14/15 IRecentTasks contract:
-        // getRecentTasks returns GroupedRecentTaskInfo[], whose per-element parcel layout is
-        // [createTypedArray(RecentTaskInfo)][SplitBounds][type], with no desk fields. Parse
-        // that shape directly so the framework reader matches the framework writer (same
-        // device build) regardless of any ROM modifications to RecentTaskInfo/TaskInfo.
-        RecentTaskInfo[] tasks;
-        try {
-            tasks = parcel.createTypedArray(RecentTaskInfo.CREATOR);
-        } catch (RuntimeException e) {
-            Log.e(TAG, "Failed to parse GroupedRecentTaskInfo task array", e);
-            logParcelWindow(parcel);
-            throw e;
+        final int first = parcel.readInt();
+        final int taskCount;
+        if (first == -1) {
+            mDeskId = parcel.readInt();
+            mDeskDisplayId = parcel.readInt();
+            taskCount = parcel.readInt();
+        } else {
+            mDeskId = -1;
+            mDeskDisplayId = -1;
+            taskCount = first;
         }
-        mTasks = tasks != null ? new ArrayList(Arrays.asList(tasks)) : new ArrayList();
+        if (taskCount < 0 || taskCount > MAX_WIRE_TASK_COUNT) {
+            Log.e(TAG, "Implausible recents entry task count: " + taskCount);
+            logParcelWindow(parcel);
+            throw new BadParcelableException(
+                    "Implausible GroupedTaskInfo task count: " + taskCount);
+        }
+        final List<TaskInfo> parsedTasks = new ArrayList<>();
+        for (int i = 0; i < taskCount; i++) {
+            final RecentTaskInfo task;
+            try {
+                task = readQuickSwitchTask(parcel);
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Failed to parse recents entry task " + i, e);
+                logParcelWindow(parcel);
+                throw e;
+            }
+            if (task == null || task.taskId <= 0 || task.userId < 0 || task.baseIntent == null) {
+                Log.e(TAG, "Failed to parse recents entry task " + i
+                        + " (null=" + (task == null)
+                        + " taskId=" + (task == null ? -1 : task.taskId)
+                        + ") endPos=" + parcel.dataPosition());
+                logParcelWindow(parcel);
+                throw new BadParcelableException("Unparseable QuickSwitch recents entry task");
+            }
+            parsedTasks.add(task);
+        }
+        mTasks = parsedTasks;
         mGroupedTasks = null;
-        mSplitBounds = parcel.readTypedObject(SplitBounds.CREATOR);
+        final int marker = parcel.readInt();
+        switch (marker) {
+            case -1:
+                mSplitBounds = parcel.readTypedObject(SplitBounds.CREATOR);
+                break;
+            case 0:
+            case 1:
+                mSplitBounds = marker == 1 ? new SplitBounds(parcel) : null;
+                break;
+            default:
+                Log.e(TAG, "Unrecognized recents entry tail marker: " + marker
+                        + " endPos=" + parcel.dataPosition());
+                if (!sDumpedReplyParcel) {
+                    sDumpedReplyParcel = true;
+                    logParcelWindow(parcel);
+                }
+                mSplitBounds = null;
+                break;
+        }
         mType = parcel.readInt();
-        mDeskId = -1;
-        mDeskDisplayId = -1;
-        mMinimizedTaskIds = null;
+        mMinimizedTaskIds = parcel.createIntArray();
         Log.d(TAG, "Parsed QuickSwitch recents entry: tasks=" + mTasks.size() + " type=" + mType
                 + " endPos=" + parcel.dataPosition());
         if (mTasks.isEmpty() || mType < TYPE_FULLSCREEN || mType > TYPE_MIXED) {
@@ -231,6 +285,40 @@ public class GroupedTaskInfo implements Parcelable {
                 sDumpedReplyParcel = true;
                 logParcelWindow(parcel);
             }
+        }
+    }
+
+    /**
+     * Reads one task written in the base-only {@link TaskInfo#writeTaskToParcel} format used by
+     * the QuickSwitch SystemUI port. The ROM's matching reader is RecentTaskInfo.readFromParcel,
+     * which expects an {@code [id][persistentId]} prefix, so the unread bytes are replayed
+     * through a scratch parcel with that prefix prepended and parsed by the device framework
+     * itself. Binder objects (task token, launch cookies) survive because appendFrom copies the
+     * object table. Returns null when the bytes do not decode into a plausible task.
+     */
+    private static RecentTaskInfo readQuickSwitchTask(Parcel parcel) {
+        final int start = parcel.dataPosition();
+        final int remaining = parcel.dataSize() - start;
+        if (remaining <= 0) {
+            return null;
+        }
+        final Parcel scratch = Parcel.obtain();
+        try {
+            scratch.writeInt(0);
+            scratch.writeInt(0);
+            scratch.appendFrom(parcel, start, remaining);
+            scratch.setDataPosition(0);
+            final RecentTaskInfo info = RecentTaskInfo.CREATOR.createFromParcel(scratch);
+            final int consumed = scratch.dataPosition() - 8;
+            if (consumed <= 0 || consumed >= remaining) {
+                return null;
+            }
+            parcel.setDataPosition(start + consumed);
+            info.id = info.taskId;
+            info.persistentId = info.taskId;
+            return info;
+        } finally {
+            scratch.recycle();
         }
     }
 

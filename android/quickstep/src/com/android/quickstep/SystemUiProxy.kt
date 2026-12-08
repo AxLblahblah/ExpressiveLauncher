@@ -1092,6 +1092,9 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
         } catch (e: RemoteException) {
             Log.e(TAG, "Failed call getRecentTasks", e)
             throw GetRecentTasksException("Failed call getRecentTasks", e)
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Failed to parse getRecentTasks reply", e)
+            throw GetRecentTasksException("Failed to parse getRecentTasks reply", e)
         } finally {
             traceEnd(Trace.TRACE_TAG_APP)
         }
