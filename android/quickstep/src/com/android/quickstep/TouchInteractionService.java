@@ -123,7 +123,7 @@ import com.android.quickstep.util.ActivityPreloadUtil;
 import com.android.quickstep.util.ContextualSearchInvoker;
 import com.android.quickstep.util.ContextualSearchStateManager;
 import com.android.quickstep.views.RecentsViewContainer;
-import com.android.systemui.shared.recents.ILauncherProxy;
+import com.android.systemui.shared.recents.IOverviewProxy;
 import com.android.systemui.shared.recents.ISystemUiProxy;
 import com.android.systemui.shared.statusbar.phone.BarTransitions;
 import com.android.systemui.shared.system.InputChannelCompat.InputEventReceiver;
@@ -182,9 +182,9 @@ public class TouchInteractionService extends Service {
     private boolean mQuickstepInert;
 
     /**
-     * Local ILauncherProxy implementation with some methods for local components
+     * Local IOverviewProxy implementation with some methods for local components
      */
-    public static class TISBinder extends ILauncherProxy.Stub {
+    public static class TISBinder extends IOverviewProxy.Stub {
 
         private final WeakReference<TouchInteractionService> mTis;
 
@@ -192,33 +192,61 @@ public class TouchInteractionService extends Service {
             mTis = new WeakReference<>(tis);
         }
 
+        /** Binder keys used by Android 15 SystemUI when building the onInitialize bundle. */
+        private static final String KEY_EXTRA_SYSUI_PROXY = "extra_sysui_proxy";
+        private static final String KEY_EXTRA_UNLOCK_ANIMATION_CONTROLLER = "unlock_animation";
+        private static final String KEY_EXTRA_UNFOLD_ANIMATION_FORWARDER = "extra_unfold_animation";
+        private static final String KEY_EXTRA_SHELL_PIP = "extra_shell_pip";
+        private static final String KEY_EXTRA_SHELL_BUBBLES = "extra_shell_bubbles";
+        private static final String KEY_EXTRA_SHELL_SPLIT_SCREEN = "extra_shell_split_screen";
+        private static final String KEY_EXTRA_SHELL_ONE_HANDED = "extra_shell_one_handed";
+        private static final String KEY_EXTRA_SHELL_SHELL_TRANSITIONS =
+                "extra_shell_shell_transitions";
+        private static final String KEY_EXTRA_SHELL_STARTING_WINDOW = "extra_shell_starting_window";
+        private static final String KEY_EXTRA_SHELL_RECENT_TASKS = "extra_shell_recent_tasks";
+        private static final String KEY_EXTRA_SHELL_BACK_ANIMATION = "extra_shell_back_animation";
+        private static final String KEY_EXTRA_SHELL_DESKTOP_MODE = "extra_shell_desktop_mode";
+        private static final String KEY_EXTRA_SHELL_DRAG_AND_DROP = "extra_shell_drag_and_drop";
+
+        private static IBinder getBinder(Bundle bundle, String newKey, String legacyKey) {
+            IBinder binder = bundle.getBinder(newKey);
+            return binder != null ? binder : bundle.getBinder(legacyKey);
+        }
+
         @BinderThread
         public void onInitialize(Bundle bundle) {
             ISystemUiProxy proxy = ISystemUiProxy.Stub.asInterface(
-                    bundle.getBinder(ISystemUiProxy.DESCRIPTOR));
-            IPip pip = IPip.Stub.asInterface(bundle.getBinder(IPip.DESCRIPTOR));
-            IBubbles bubbles = IBubbles.Stub.asInterface(bundle.getBinder(IBubbles.DESCRIPTOR));
-            ISplitScreen splitscreen = ISplitScreen.Stub.asInterface(bundle.getBinder(
-                    ISplitScreen.DESCRIPTOR));
+                    getBinder(bundle, KEY_EXTRA_SYSUI_PROXY, ISystemUiProxy.DESCRIPTOR));
+            IPip pip = IPip.Stub.asInterface(
+                    getBinder(bundle, KEY_EXTRA_SHELL_PIP, IPip.DESCRIPTOR));
+            IBubbles bubbles = IBubbles.Stub.asInterface(
+                    getBinder(bundle, KEY_EXTRA_SHELL_BUBBLES, IBubbles.DESCRIPTOR));
+            ISplitScreen splitscreen = ISplitScreen.Stub.asInterface(getBinder(
+                    bundle, KEY_EXTRA_SHELL_SPLIT_SCREEN, ISplitScreen.DESCRIPTOR));
             IOneHanded onehanded = IOneHanded.Stub.asInterface(
-                    bundle.getBinder(IOneHanded.DESCRIPTOR));
+                    getBinder(bundle, KEY_EXTRA_SHELL_ONE_HANDED, IOneHanded.DESCRIPTOR));
             IShellTransitions shellTransitions = IShellTransitions.Stub.asInterface(
-                    bundle.getBinder(IShellTransitions.DESCRIPTOR));
+                    getBinder(bundle, KEY_EXTRA_SHELL_SHELL_TRANSITIONS,
+                            IShellTransitions.DESCRIPTOR));
             IStartingWindow startingWindow = IStartingWindow.Stub.asInterface(
-                    bundle.getBinder(IStartingWindow.DESCRIPTOR));
+                    getBinder(bundle, KEY_EXTRA_SHELL_STARTING_WINDOW,
+                            IStartingWindow.DESCRIPTOR));
             ISysuiUnlockAnimationController launcherUnlockAnimationController =
                     ISysuiUnlockAnimationController.Stub.asInterface(
-                            bundle.getBinder(ISysuiUnlockAnimationController.DESCRIPTOR));
+                            getBinder(bundle, KEY_EXTRA_UNLOCK_ANIMATION_CONTROLLER,
+                                    ISysuiUnlockAnimationController.DESCRIPTOR));
             IRecentTasks recentTasks = IRecentTasks.Stub.asInterface(
-                    bundle.getBinder(IRecentTasks.DESCRIPTOR));
+                    getBinder(bundle, KEY_EXTRA_SHELL_RECENT_TASKS, IRecentTasks.DESCRIPTOR));
             IBackAnimation backAnimation = IBackAnimation.Stub.asInterface(
-                    bundle.getBinder(IBackAnimation.DESCRIPTOR));
+                    getBinder(bundle, KEY_EXTRA_SHELL_BACK_ANIMATION,
+                            IBackAnimation.DESCRIPTOR));
             IDesktopMode desktopMode = IDesktopMode.Stub.asInterface(
-                    bundle.getBinder(IDesktopMode.DESCRIPTOR));
+                    getBinder(bundle, KEY_EXTRA_SHELL_DESKTOP_MODE, IDesktopMode.DESCRIPTOR));
             IUnfoldAnimation unfoldTransition = IUnfoldAnimation.Stub.asInterface(
-                    bundle.getBinder(IUnfoldAnimation.DESCRIPTOR));
+                    getBinder(bundle, KEY_EXTRA_UNFOLD_ANIMATION_FORWARDER,
+                            IUnfoldAnimation.DESCRIPTOR));
             IDragAndDrop dragAndDrop = IDragAndDrop.Stub.asInterface(
-                    bundle.getBinder(IDragAndDrop.DESCRIPTOR));
+                    getBinder(bundle, KEY_EXTRA_SHELL_DRAG_AND_DROP, IDragAndDrop.DESCRIPTOR));
             MAIN_EXECUTOR.execute(() -> executeForTouchInteractionService(tis -> {
                 if (proxy != null && recentTasks == null) {
                     Log.w(TAG, "SystemUI did not provide the shell recent tasks binder; "
