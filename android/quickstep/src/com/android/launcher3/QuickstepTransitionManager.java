@@ -80,6 +80,7 @@ import android.app.ActivityOptions;
 import android.app.WindowConfiguration;
 import android.app.role.RoleManager;
 import android.content.ComponentName;
+import android.content.pm.PackageManager;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.Matrix;
@@ -362,14 +363,22 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
         long statusBarTransitionDelay = duration - STATUS_BAR_TRANSITION_DURATION
                 - STATUS_BAR_TRANSITION_PRE_DELAY;
-        ActivityOptions options = LawnchairQuickstepCompat.getActivityOptionsCompat().makeRemoteAnimation(
-                new RemoteAnimationAdapter(runner, duration, statusBarTransitionDelay),
-                LawnchairQuickstepCompat.getRemoteTransitionCompat().getRemoteTransition(runner.toRemoteTransition(),
-                        mLauncher.getIApplicationThread(), "QuickstepLaunch"),
-                "Lawnchair");
         IRemoteCallback endCallback = completeRunnableListCallback(onEndCallback, mLauncher);
-        options.setOnAnimationAbortListener(endCallback);
-        options.setOnAnimationFinishedListener(endCallback);
+        boolean canUseRemoteAnimation = mLauncher.checkSelfPermission(
+                "android.permission.MANAGE_ACTIVITY_TASKS") == PackageManager.PERMISSION_GRANTED;
+        ActivityOptions options;
+        if (canUseRemoteAnimation) {
+            options = LawnchairQuickstepCompat.getActivityOptionsCompat().makeRemoteAnimation(
+                    new RemoteAnimationAdapter(runner, duration, statusBarTransitionDelay),
+                    LawnchairQuickstepCompat.getRemoteTransitionCompat().getRemoteTransition(runner.toRemoteTransition(),
+                            mLauncher.getIApplicationThread(), "QuickstepLaunch"),
+                    "Lawnchair");
+            options.setOnAnimationAbortListener(endCallback);
+            options.setOnAnimationFinishedListener(endCallback);
+        } else {
+            options = LawnchairQuickstepCompat.getActivityOptionsCompat();
+            onEndCallback.executeAllAndDestroy();
+        }
         options.setLaunchCookie(StableViewInfo.toLaunchCookie(itemInfo));
 
         // Prepare taskbar for animation synchronization. This needs to happen here before any
