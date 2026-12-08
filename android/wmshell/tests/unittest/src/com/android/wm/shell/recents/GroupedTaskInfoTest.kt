@@ -17,7 +17,6 @@
 package com.android.wm.shell.recents
 
 import android.app.ActivityManager
-import android.app.TaskInfo
 import android.graphics.Rect
 import android.os.Parcel
 import android.testing.AndroidTestingRunner
@@ -32,7 +31,6 @@ import com.android.wm.shell.shared.GroupedTaskInfo.TYPE_FULLSCREEN
 import com.android.wm.shell.shared.GroupedTaskInfo.TYPE_SPLIT
 import com.android.wm.shell.shared.split.SplitBounds
 import com.android.wm.shell.shared.split.SplitScreenConstants.SNAP_TO_2_50_50
-import com.google.common.truth.Correspondence
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -160,26 +158,27 @@ class GroupedTaskInfoTest : ShellTestCase() {
     }
 
     @Test
-    fun testParcelling_singleTask() {
-        val taskInfo = singleTaskGroupInfo()
+    fun testParsingQuickSwitchWireFormat_singleTask() {
         val parcel = Parcel.obtain()
-        taskInfo.writeToParcel(parcel, 0)
+        parcel.writeTypedArray(arrayOf(createTaskInfo(id = 1)), 0)
+        parcel.writeTypedObject(null, 0)
+        parcel.writeInt(TYPE_FULLSCREEN)
         parcel.setDataPosition(0)
-        // Read the object back from the parcel
         val taskInfoFromParcel: GroupedTaskInfo =
             GroupedTaskInfo.CREATOR.createFromParcel(parcel)
         assertThat(taskInfoFromParcel.isBaseType(TYPE_FULLSCREEN)).isTrue()
         assertThat(taskInfoFromParcel.taskInfo1?.taskId).isEqualTo(1)
         assertThat(taskInfoFromParcel.taskInfo2).isNull()
+        assertThat(taskInfoFromParcel.deskId).isEqualTo(-1)
     }
 
     @Test
-    fun testParcelling_splitTasks() {
-        val taskInfo = splitTasksGroupInfo()
+    fun testParsingQuickSwitchWireFormat_splitTasks() {
         val parcel = Parcel.obtain()
-        taskInfo.writeToParcel(parcel, 0)
+        parcel.writeTypedArray(arrayOf(createTaskInfo(id = 1), createTaskInfo(id = 2)), 0)
+        parcel.writeTypedObject(SplitBounds(Rect(), Rect(), 1, 2, SNAP_TO_2_50_50), 0)
+        parcel.writeInt(TYPE_SPLIT)
         parcel.setDataPosition(0)
-        // Read the object back from the parcel
         val taskInfoFromParcel: GroupedTaskInfo =
             GroupedTaskInfo.CREATOR.createFromParcel(parcel)
         assertThat(taskInfoFromParcel.isBaseType(TYPE_SPLIT)).isTrue()
@@ -189,63 +188,19 @@ class GroupedTaskInfoTest : ShellTestCase() {
     }
 
     @Test
-    fun testParcelling_DeskTasks() {
-        val taskInfo = deskTasksGroupInfo(deskId = 50, freeformTaskIds = arrayOf(1, 2, 3))
-        val parcel = Parcel.obtain()
-        taskInfo.writeToParcel(parcel, 0)
-        parcel.setDataPosition(0)
-        // Read the object back from the parcel
-        val taskInfoFromParcel: GroupedTaskInfo =
-            GroupedTaskInfo.CREATOR.createFromParcel(parcel)
-        assertThat(taskInfoFromParcel.deskId).isEqualTo(taskInfo.deskId)
-        assertThat(taskInfoFromParcel.isBaseType(TYPE_DESK)).isTrue()
-        assertThat(taskInfoFromParcel.taskInfoList).hasSize(3)
-        // Only compare task ids
-        val taskIdComparator = Correspondence.transforming<TaskInfo, Int>(
-            { it.taskId }, "has taskId of"
-        )
-        assertThat(taskInfoFromParcel.taskInfoList).comparingElementsUsing(taskIdComparator)
-            .containsExactly(1, 2, 3).inOrder()
-    }
-
-    @Test
-    fun testParcelling_DeskTasks_minimizedTasks() {
-        val taskInfo = deskTasksGroupInfo(deskId = 0,
-            freeformTaskIds = arrayOf(1, 2, 3), minimizedTaskIds = arrayOf(2))
-
-        val parcel = Parcel.obtain()
-        taskInfo.writeToParcel(parcel, 0)
-        parcel.setDataPosition(0)
-
-        // Read the object back from the parcel
-        val taskInfoFromParcel: GroupedTaskInfo =
-            GroupedTaskInfo.CREATOR.createFromParcel(parcel)
-        assertThat(taskInfoFromParcel.isBaseType(TYPE_DESK)).isTrue()
-        assertThat(taskInfoFromParcel.minimizedTaskIds).isEqualTo(arrayOf(2).toIntArray())
-    }
-
-    @Test
-    fun testParcelling_mixedTasks() {
+    fun testTaskProperties_mixedTasks_deskBase() {
         val taskInfo = GroupedTaskInfo.forMixed(listOf(
                 deskTasksGroupInfo(deskId = 0, freeformTaskIds = arrayOf(4, 5, 6),
                     minimizedTaskIds = arrayOf(5)),
                 splitTasksGroupInfo(firstId = 2, secondId = 3),
                 singleTaskGroupInfo(id = 1)))
 
-        val parcel = Parcel.obtain()
-        taskInfo.writeToParcel(parcel, 0)
-        parcel.setDataPosition(0)
-
-        // Read the object back from the parcel
-        val taskInfoFromParcel: GroupedTaskInfo =
-            GroupedTaskInfo.CREATOR.createFromParcel(parcel)
-        assertThat(taskInfoFromParcel.isBaseType(TYPE_DESK)).isTrue()
-        assertThat(taskInfoFromParcel.baseGroupedTask.minimizedTaskIds).isEqualTo(
+        assertThat(taskInfo.isBaseType(TYPE_DESK)).isTrue()
+        assertThat(taskInfo.baseGroupedTask.minimizedTaskIds).isEqualTo(
             arrayOf(5).toIntArray())
         for (i in 1..6) {
-            assertThat(taskInfoFromParcel.containsTask(i)).isTrue()
+            assertThat(taskInfo.containsTask(i)).isTrue()
         }
-        assertThat(taskInfoFromParcel.taskInfoList).hasSize(taskInfo.taskInfoList.size)
     }
 
     @Test

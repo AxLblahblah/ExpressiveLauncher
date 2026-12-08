@@ -1290,6 +1290,7 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
                 }, 0)
                 data.writeStrongInterface(context.iApplicationThread)
                 data.writeStrongInterface(RecentsAnimationListenerStub(listener))
+                logParcelWords(data, "startRecentsActivity request")
                 binder.transact(/* code = */ 5, data, null, IBinder.FLAG_ONEWAY)
             } finally {
                 data.recycle()
@@ -1297,6 +1298,36 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
             return true
         }
         return false
+    }
+
+    /** Dumps a parcel as 4-byte words with an ASCII rendering, for wire-format debugging. */
+    private fun logParcelWords(parcel: Parcel, label: String) {
+        val savedPosition = parcel.dataPosition()
+        try {
+            parcel.setDataPosition(0)
+            val totalInts = parcel.dataSize() / 4
+            Log.d(TAG, "$label: ${parcel.dataSize()} bytes")
+            val sb = StringBuilder()
+            var lineStart = 0
+            for (i in 0 until totalInts) {
+                val v = parcel.readInt()
+                val ascii = StringBuilder()
+                for (b in 0 until 4) {
+                    val c = (v ushr (b * 8)) and 0xff
+                    ascii.append(if (c in 0x20..0x7e) c.toChar() else '.')
+                }
+                sb.append(String.format("%08x(%s) ", v, ascii))
+                if ((i + 1) % 8 == 0 || i == totalInts - 1) {
+                    Log.d(TAG, String.format("0x%04x: %s", lineStart * 4, sb))
+                    sb.setLength(0)
+                    lineStart = i + 1
+                }
+            }
+        } catch (e: RuntimeException) {
+            Log.e(TAG, "Failed to dump parcel words", e)
+        } finally {
+            parcel.setDataPosition(savedPosition)
+        }
     }
 
     private class RecentsAnimationListenerStub(val listener: RecentsAnimationListener) :

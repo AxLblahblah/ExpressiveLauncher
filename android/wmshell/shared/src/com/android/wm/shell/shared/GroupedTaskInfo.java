@@ -21,7 +21,6 @@ import static android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS;
 import static android.view.Display.INVALID_DISPLAY;
 
 import android.annotation.IntDef;
-import android.app.ActivityManager;
 import android.app.ActivityManager.RecentTaskInfo;
 import android.app.TaskInfo;
 import android.os.Parcel;
@@ -201,99 +200,60 @@ public class GroupedTaskInfo implements Parcelable {
     }
 
     protected GroupedTaskInfo(@NonNull Parcel parcel) {
-        mDeskId = parcel.readInt();
-        mDeskDisplayId = parcel.readInt();
-        mTasks = new ArrayList();
-        final int numTasks = parcel.readInt();
-        for (int i = 0; i < numTasks; i++) {
-            mTasks.add(readTaskInfoCompat(parcel, i));
+        // The QuickSwitch SystemUI port speaks the Android 14/15 IRecentTasks contract:
+        // getRecentTasks returns GroupedRecentTaskInfo[], whose per-element parcel layout is
+        // [createTypedArray(RecentTaskInfo)][SplitBounds][type], with no desk fields. Parse
+        // that shape directly so the framework reader matches the framework writer (same
+        // device build) regardless of any ROM modifications to RecentTaskInfo/TaskInfo.
+        RecentTaskInfo[] tasks;
+        try {
+            tasks = parcel.createTypedArray(RecentTaskInfo.CREATOR);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Failed to parse GroupedRecentTaskInfo task array", e);
+            logParcelWindow(parcel);
+            throw e;
         }
-        mGroupedTasks = parcel.createTypedArrayList(GroupedTaskInfo.CREATOR);
+        mTasks = tasks != null ? new ArrayList(Arrays.asList(tasks)) : new ArrayList();
+        mGroupedTasks = null;
         mSplitBounds = parcel.readTypedObject(SplitBounds.CREATOR);
         mType = parcel.readInt();
-        mMinimizedTaskIds = parcel.createIntArray();
+        mDeskId = -1;
+        mDeskDisplayId = -1;
+        mMinimizedTaskIds = null;
+        Log.d(TAG, "Parsed QuickSwitch recents entry: tasks=" + mTasks.size() + " type=" + mType);
     }
 
     /**
-     * The QuickSwitch SystemUI port serializes each task via the framework's virtual
-     * writeToParcel, whose subclass extras differ between RunningTaskInfo ([id]) and
-     * RecentTaskInfo ([id][persistentId]) and may even be mixed per element. Try each known
-     * wire layout and keep the first one that parses into a plausible task; on total failure,
-     * dump the raw parcel bytes around the element for offline decoding.
+     * Dumps the full reply parcel as 4-byte words with an ASCII rendering. Uses int reads
+     * instead of marshall() because reply parcels may contain binder objects, which marshall()
+     * refuses. Binders show up as raw flat_binder_object bytes in the dump.
      */
-    private static TaskInfo readTaskInfoCompat(Parcel parcel, int index) {
-        final int start = parcel.dataPosition();
-        RuntimeException firstFailure = null;
-
+    private static void logParcelWindow(Parcel parcel) {
+        final int savedPosition = parcel.dataPosition();
         try {
-            parcel.setDataPosition(start);
-            ActivityManager.RunningTaskInfo running =
-                    ActivityManager.RunningTaskInfo.CREATOR.createFromParcel(parcel);
-            if (isValidTask(running)) {
-                Log.d(TAG, "Parsed recent task " + index + " as RunningTaskInfo");
-                return running;
-            }
-        } catch (RuntimeException e) {
-            firstFailure = firstFailure != null ? firstFailure : e;
-        }
-
-        try {
-            parcel.setDataPosition(start);
-            RecentTaskInfo recent = ActivityManager.RecentTaskInfo.CREATOR.createFromParcel(parcel);
-            if (isValidTask(recent)) {
-                Log.d(TAG, "Parsed recent task " + index + " as RecentTaskInfo");
-                return recent;
-            }
-        } catch (RuntimeException e) {
-            firstFailure = firstFailure != null ? firstFailure : e;
-        }
-
-        try {
-            parcel.setDataPosition(start);
-            TaskInfo base = new TaskInfo(parcel);
-            if (isValidTask(base)) {
-                Log.d(TAG, "Parsed recent task " + index + " as base TaskInfo");
-                return base;
-            }
-        } catch (RuntimeException e) {
-            firstFailure = firstFailure != null ? firstFailure : e;
-        }
-
-        Log.e(TAG, "Failed to parse recent task " + index + " from parcel", firstFailure);
-        logParcelWindow(parcel, start);
-        parcel.setDataPosition(start);
-        if (firstFailure != null) {
-            throw firstFailure;
-        }
-        throw new IllegalArgumentException(
-                "Recent task " + index + " matched no known parcel layout");
-    }
-
-    private static boolean isValidTask(TaskInfo task) {
-        return task != null && task.taskId >= 0 && task.userId >= 0 && task.baseIntent != null;
-    }
-
-    private static void logParcelWindow(Parcel parcel, int start) {
-        try {
-            byte[] bytes = parcel.marshall();
-            int from = Math.max(0, start - 32);
-            int to = Math.min(bytes.length, start + 512);
+            parcel.setDataPosition(0);
+            final int totalInts = parcel.dataSize() / 4;
+            Log.e(TAG, "Dumping reply parcel: " + parcel.dataSize() + " bytes");
             StringBuilder sb = new StringBuilder();
-            for (int off = from; off < to; off += 16) {
-                int end = Math.min(off + 16, to);
-                StringBuilder hex = new StringBuilder();
+            int lineStart = 0;
+            for (int i = 0; i < totalInts; i++) {
+                int v = parcel.readInt();
                 StringBuilder ascii = new StringBuilder();
-                for (int i = off; i < end; i++) {
-                    hex.append(String.format("%02x ", bytes[i]));
-                    int b = bytes[i] & 0xff;
-                    ascii.append(b >= 0x20 && b < 0x7f ? (char) b : '.');
+                for (int b = 0; b < 4; b++) {
+                    int c = (v >>> (b * 8)) & 0xff;
+                    ascii.append(c >= 0x20 && c < 0x7f ? (char) c : '.');
                 }
-                sb.append(String.format("0x%04x: %-48s %s%n", off, hex, ascii));
+                sb.append(String.format("%08x(%s) ", v, ascii));
+                if ((i + 1) % 8 == 0 || i == totalInts - 1) {
+                    Log.e(TAG, String.format("0x%04x: %s", lineStart * 4, sb));
+                    sb.setLength(0);
+                    lineStart = i + 1;
+                }
             }
-            Log.e(TAG, "Parcel bytes around task element start 0x"
-                    + Integer.toHexString(start) + " (parcel length " + bytes.length + "):\n" + sb);
         } catch (RuntimeException e) {
-            Log.e(TAG, "Failed to dump parcel bytes", e);
+            Log.e(TAG, "Failed to dump parcel words", e);
+        } finally {
+            parcel.setDataPosition(savedPosition);
         }
     }
 
