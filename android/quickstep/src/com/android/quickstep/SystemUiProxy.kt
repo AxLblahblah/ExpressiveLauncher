@@ -1352,6 +1352,11 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
                 val extras = data.readTypedObject(Bundle.CREATOR)
                 val transitionInfo =
                     if (data.dataAvail() > 0) data.readTypedObject(TransitionInfo.CREATOR) else null
+                Log.d(
+                    TAG,
+                    "onAnimationStart received: apps=${apps?.size} wallpapers=${wallpapers?.size} " +
+                        "transitionInfo=${transitionInfo != null}",
+                )
                 onAnimationStart(
                     controller,
                     apps,
@@ -1364,6 +1369,7 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
                 reply?.writeNoException()
                 return true
             }
+            Log.d(TAG, "runner onTransact: unexpected code=$code")
             return super.onTransact(code, data, reply, flags)
         }
 
@@ -1391,6 +1397,11 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
             )
 
         override fun onAnimationCanceled(taskIds: IntArray?, taskSnapshots: Array<TaskSnapshot?>?) {
+            Log.d(
+                TAG,
+                "onAnimationCanceled: taskIds=${taskIds?.contentToString()} " +
+                    "snapshots=${taskSnapshots?.size}",
+            )
             listener.onAnimationCanceled(wrap(taskIds, taskSnapshots))
         }
 
