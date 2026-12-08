@@ -1208,7 +1208,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
      * Registers remote animations used when closing apps to home screen.
      */
     public void registerRemoteAnimations() {
-        if (SEPARATE_RECENTS_ACTIVITY.get()) {
+        if (SEPARATE_RECENTS_ACTIVITY.get() || !hasControlRemoteAppTransitionPermission()) {
             return;
         }
         RemoteAnimationDefinition definition = new RemoteAnimationDefinition();
@@ -1314,7 +1314,9 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         if (SEPARATE_RECENTS_ACTIVITY.get()) {
             return;
         }
-        mLauncher.unregisterRemoteAnimations();
+        if (hasControlRemoteAppTransitionPermission()) {
+            mLauncher.unregisterRemoteAnimations();
+        }
 
         // Also clear strong references to the runners registered with the remote animation
         // definition so we don't have to wait for the system gc
@@ -1337,6 +1339,12 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             mBackAnimationController.unregisterComponentCallbacks();
             mBackAnimationController = null;
         }
+    }
+
+    private boolean hasControlRemoteAppTransitionPermission() {
+        return mLauncher.checkSelfPermission(
+                "android.permission.CONTROL_REMOTE_APP_TRANSITION_ANIMATIONS")
+                == PackageManager.PERMISSION_GRANTED;
     }
 
     private boolean launcherIsATargetWithMode(RemoteAnimationTarget[] targets, int mode) {
