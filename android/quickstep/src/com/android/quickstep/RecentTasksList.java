@@ -420,6 +420,13 @@ public class RecentTasksList {
 
         boolean isFirstVisibleTaskFound = false;
         for (GroupedTaskInfo rawTask : rawTasks) {
+            // Defensive: skip entries that could not be parsed into a usable group. A MIXED
+            // group needs mGroupedTasks, which the QuickSwitch wire reader never populates,
+            // and an empty group has no primary task, both of which would crash below.
+            if (rawTask.getType() == GroupedTaskInfo.TYPE_MIXED
+                    || rawTask.getTaskInfo1() == null) {
+                continue;
+            }
             if (rawTask.isBaseType(TYPE_DESK)) {
                 // TYPE_DESK tasks is only created when desktop mode can be entered,
                 // leftover TYPE_DESK tasks created when flag was on should be ignored.

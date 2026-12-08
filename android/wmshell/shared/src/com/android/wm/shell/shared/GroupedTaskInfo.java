@@ -49,6 +49,8 @@ public class GroupedTaskInfo implements Parcelable {
 
     private static final String TAG = "GroupedTaskInfo";
 
+    private static boolean sDumpedReplyParcel;
+
     public static final int TYPE_FULLSCREEN = 1;
     public static final int TYPE_SPLIT = 2;
     public static final int TYPE_DESK = 3;
@@ -220,7 +222,16 @@ public class GroupedTaskInfo implements Parcelable {
         mDeskId = -1;
         mDeskDisplayId = -1;
         mMinimizedTaskIds = null;
-        Log.d(TAG, "Parsed QuickSwitch recents entry: tasks=" + mTasks.size() + " type=" + mType);
+        Log.d(TAG, "Parsed QuickSwitch recents entry: tasks=" + mTasks.size() + " type=" + mType
+                + " endPos=" + parcel.dataPosition());
+        if (mTasks.isEmpty() || mType < TYPE_FULLSCREEN || mType > TYPE_MIXED) {
+            Log.e(TAG, "Suspicious recents entry parse: tasks=" + mTasks.size() + " type=" + mType
+                    + " endPos=" + parcel.dataPosition());
+            if (!sDumpedReplyParcel) {
+                sDumpedReplyParcel = true;
+                logParcelWindow(parcel);
+            }
+        }
     }
 
     /**
@@ -232,8 +243,10 @@ public class GroupedTaskInfo implements Parcelable {
         final int savedPosition = parcel.dataPosition();
         try {
             parcel.setDataPosition(0);
-            final int totalInts = parcel.dataSize() / 4;
-            Log.e(TAG, "Dumping reply parcel: " + parcel.dataSize() + " bytes");
+            final int maxBytes = 8192;
+            final int totalInts = Math.min(parcel.dataSize(), maxBytes) / 4;
+            Log.e(TAG, "Dumping reply parcel: " + parcel.dataSize() + " bytes"
+                    + (parcel.dataSize() > maxBytes ? " (truncated at " + maxBytes + ")" : ""));
             StringBuilder sb = new StringBuilder();
             int lineStart = 0;
             for (int i = 0; i < totalInts; i++) {
