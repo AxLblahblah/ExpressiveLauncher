@@ -29,6 +29,7 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
+import android.os.Parcel
 import android.os.Message
 import android.os.RemoteException
 import android.os.Trace
@@ -1269,22 +1270,30 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
         displayId: Int,
     ): Boolean {
         executeWithErrorLog({ "Error starting recents via shell" }) {
-            recentTasks?.startRecentsTransition(
-                getRecentsPendingIntent(displayId),
-                intent,
-                options.toBundle().apply {
+            val binder = recentTasks?.asBinder() ?: run {
+                // LC-Ignored
+                //ActiveGestureProtoLogProxy.logRecentTasksMissing()
+                return false
+            }
+            // The bundled WindowManager-Shell stub writes an extra null WindowContainerTransaction
+            // for startRecentsTransition, but the device's SystemUI (Android 16) reads the older
+            // five-argument wire format, which desyncs the parcel. Write it directly instead.
+            val data = Parcel.obtain()
+            try {
+                data.writeInterfaceToken(IRecentTasks.DESCRIPTOR)
+                data.writeTypedObject(getRecentsPendingIntent(displayId), 0)
+                data.writeTypedObject(intent, 0)
+                data.writeTypedObject(options.toBundle().apply {
                     if (useSyntheticRecentsTransition) {
                         putBoolean("is_synthetic_recents_transition", true)
                     }
-                },
-                context.iApplicationThread,
-                RecentsAnimationListenerStub(listener),
-            )
-                ?: run {
-                    // LC-Ignored
-                    //ActiveGestureProtoLogProxy.logRecentTasksMissing()
-                    return false
-                }
+                }, 0)
+                data.writeStrongInterface(context.iApplicationThread)
+                data.writeStrongInterface(RecentsAnimationListenerStub(listener))
+                binder.transact(/* code = */ 5, data, null, IBinder.FLAG_ONEWAY)
+            } finally {
+                data.recycle()
+            }
             return true
         }
         return false
