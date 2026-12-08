@@ -25,6 +25,7 @@ import android.app.ActivityManager;
 import android.app.ActivityManager.RecentTaskInfo;
 import android.app.TaskInfo;
 import android.os.Parcel;
+import android.util.Log;
 import android.os.Parcelable;
 
 import androidx.annotation.NonNull;
@@ -46,6 +47,8 @@ import java.util.stream.Collectors;
  * Overview UI.
  */
 public class GroupedTaskInfo implements Parcelable {
+
+    private static final String TAG = "GroupedTaskInfo";
 
     public static final int TYPE_FULLSCREEN = 1;
     public static final int TYPE_SPLIT = 2;
@@ -203,16 +206,95 @@ public class GroupedTaskInfo implements Parcelable {
         mTasks = new ArrayList();
         final int numTasks = parcel.readInt();
         for (int i = 0; i < numTasks; i++) {
-            // The QuickSwitch SystemUI port serializes each task via the framework's virtual
-            // RecentTaskInfo.writeToParcel (deprecated id/persistentId written before the base
-            // TaskInfo), so parse it with the framework's matching reader instead of constructing
-            // a bare TaskInfo, which expects the base layout at offset 0.
-            mTasks.add(ActivityManager.RecentTaskInfo.CREATOR.createFromParcel(parcel));
+            mTasks.add(readTaskInfoCompat(parcel, i));
         }
         mGroupedTasks = parcel.createTypedArrayList(GroupedTaskInfo.CREATOR);
         mSplitBounds = parcel.readTypedObject(SplitBounds.CREATOR);
         mType = parcel.readInt();
         mMinimizedTaskIds = parcel.createIntArray();
+    }
+
+    /**
+     * The QuickSwitch SystemUI port serializes each task via the framework's virtual
+     * writeToParcel, whose subclass extras differ between RunningTaskInfo ([id]) and
+     * RecentTaskInfo ([id][persistentId]) and may even be mixed per element. Try each known
+     * wire layout and keep the first one that parses into a plausible task; on total failure,
+     * dump the raw parcel bytes around the element for offline decoding.
+     */
+    private static TaskInfo readTaskInfoCompat(Parcel parcel, int index) {
+        final int start = parcel.dataPosition();
+        RuntimeException firstFailure = null;
+
+        try {
+            parcel.setDataPosition(start);
+            ActivityManager.RunningTaskInfo running =
+                    ActivityManager.RunningTaskInfo.CREATOR.createFromParcel(parcel);
+            if (isValidTask(running)) {
+                Log.d(TAG, "Parsed recent task " + index + " as RunningTaskInfo");
+                return running;
+            }
+        } catch (RuntimeException e) {
+            firstFailure = firstFailure != null ? firstFailure : e;
+        }
+
+        try {
+            parcel.setDataPosition(start);
+            RecentTaskInfo recent = ActivityManager.RecentTaskInfo.CREATOR.createFromParcel(parcel);
+            if (isValidTask(recent)) {
+                Log.d(TAG, "Parsed recent task " + index + " as RecentTaskInfo");
+                return recent;
+            }
+        } catch (RuntimeException e) {
+            firstFailure = firstFailure != null ? firstFailure : e;
+        }
+
+        try {
+            parcel.setDataPosition(start);
+            TaskInfo base = new TaskInfo(parcel);
+            if (isValidTask(base)) {
+                Log.d(TAG, "Parsed recent task " + index + " as base TaskInfo");
+                return base;
+            }
+        } catch (RuntimeException e) {
+            firstFailure = firstFailure != null ? firstFailure : e;
+        }
+
+        Log.e(TAG, "Failed to parse recent task " + index + " from parcel", firstFailure);
+        logParcelWindow(parcel, start);
+        parcel.setDataPosition(start);
+        if (firstFailure != null) {
+            throw firstFailure;
+        }
+        throw new IllegalArgumentException(
+                "Recent task " + index + " matched no known parcel layout");
+    }
+
+    private static boolean isValidTask(TaskInfo task) {
+        return task != null && task.taskId >= 0 && task.userId >= 0 && task.baseIntent != null;
+    }
+
+    private static void logParcelWindow(Parcel parcel, int start) {
+        try {
+            byte[] bytes = parcel.marshall();
+            int from = Math.max(0, start - 32);
+            int to = Math.min(bytes.length, start + 512);
+            StringBuilder sb = new StringBuilder();
+            for (int off = from; off < to; off += 16) {
+                int end = Math.min(off + 16, to);
+                StringBuilder hex = new StringBuilder();
+                StringBuilder ascii = new StringBuilder();
+                for (int i = off; i < end; i++) {
+                    hex.append(String.format("%02x ", bytes[i]));
+                    int b = bytes[i] & 0xff;
+                    ascii.append(b >= 0x20 && b < 0x7f ? (char) b : '.');
+                }
+                sb.append(String.format("0x%04x: %-48s %s%n", off, hex, ascii));
+            }
+            Log.e(TAG, "Parcel bytes around task element start 0x"
+                    + Integer.toHexString(start) + " (parcel length " + bytes.length + "):\n" + sb);
+        } catch (RuntimeException e) {
+            Log.e(TAG, "Failed to dump parcel bytes", e);
+        }
     }
 
     /**
