@@ -1278,9 +1278,12 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
                 //ActiveGestureProtoLogProxy.logRecentTasksMissing()
                 return false
             }
-            // The bundled WindowManager-Shell stub writes an extra null WindowContainerTransaction
+            // The bundled WindowManager-Shell proxy writes an extra null WindowContainerTransaction
             // for startRecentsTransition, but the device's SystemUI (Android 16) reads the older
             // five-argument wire format, which desyncs the parcel. Write it directly instead.
+            // This interface's transaction codes start at 2 (the bundled stub constants agree with
+            // the device's SystemUI), so startRecentsTransition is code 6, not 5. Code 5 is
+            // getRunningTasks, which reads a single int and rejects the rest of the parcel.
             val data = Parcel.obtain()
             try {
                 data.writeInterfaceToken(IRecentTasks.DESCRIPTOR)
@@ -1294,7 +1297,7 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
                 data.writeStrongInterface(context.iApplicationThread)
                 data.writeStrongInterface(RecentsAnimationListenerStub(listener))
                 logParcelWords(data, "startRecentsActivity request")
-                binder.transact(/* code = */ 5, data, null, IBinder.FLAG_ONEWAY)
+                binder.transact(/* code = */ 6, data, null, IBinder.FLAG_ONEWAY)
             } finally {
                 data.recycle()
             }
@@ -1335,6 +1338,35 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
 
     private class RecentsAnimationListenerStub(val listener: RecentsAnimationListener) :
         IRecentsAnimationRunner.Stub() {
+        override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+            // The device's SystemUI declares a six-parameter onAnimationStart without the trailing
+            // TransitionInfo that the bundled stub reads, so its callbacks must be parsed here or
+            // the generated dispatch throws before the listener sees anything.
+            if (code == TRANSACTION_ON_ANIMATION_START) {
+                data.enforceInterface(IRecentsAnimationRunner.DESCRIPTOR)
+                val controller = IRecentsAnimationController.Stub.asInterface(data.readStrongBinder())
+                val apps = data.createTypedArray(RemoteAnimationTarget.CREATOR)
+                val wallpapers = data.createTypedArray(RemoteAnimationTarget.CREATOR)
+                val homeContentInsets = data.readTypedObject(Rect.CREATOR)
+                val minimizedHomeBounds = data.readTypedObject(Rect.CREATOR)
+                val extras = data.readTypedObject(Bundle.CREATOR)
+                val transitionInfo =
+                    if (data.dataAvail() > 0) data.readTypedObject(TransitionInfo.CREATOR) else null
+                onAnimationStart(
+                    controller,
+                    apps,
+                    wallpapers,
+                    homeContentInsets,
+                    minimizedHomeBounds,
+                    extras,
+                    transitionInfo,
+                )
+                reply?.writeNoException()
+                return true
+            }
+            return super.onTransact(code, data, reply, flags)
+        }
+
         override fun onAnimationStart(
             controller: IRecentsAnimationController,
             apps: Array<RemoteAnimationTarget>?,
@@ -1360,6 +1392,12 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
 
         override fun onAnimationCanceled(taskIds: IntArray?, taskSnapshots: Array<TaskSnapshot?>?) {
             listener.onAnimationCanceled(wrap(taskIds, taskSnapshots))
+        }
+
+        private companion object {
+            // IRecentsAnimationRunner.Stub.TRANSACTION_onAnimationStart; the generated constant is
+            // package-private so it is restated here.
+            const val TRANSACTION_ON_ANIMATION_START = 3
         }
 
         override fun onTasksAppeared(
