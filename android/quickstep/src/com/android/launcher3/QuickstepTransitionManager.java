@@ -376,7 +376,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             options.setOnAnimationAbortListener(endCallback);
             options.setOnAnimationFinishedListener(endCallback);
         } else {
-            options = LawnchairQuickstepCompat.getActivityOptionsCompat();
+            options = ActivityOptions.makeBasic();
             onEndCallback.executeAllAndDestroy();
         }
         options.setLaunchCookie(StableViewInfo.toLaunchCookie(itemInfo));
