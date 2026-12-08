@@ -16,6 +16,7 @@
 package com.android.quickstep;
 
 import static android.app.ActivityTaskManager.INVALID_TASK_ID;
+import static android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD;
 
 import static com.android.launcher3.MotionEventsUtils.isTrackpadFourFingerSwipe;
 import static com.android.launcher3.MotionEventsUtils.isTrackpadThreeFingerSwipe;
@@ -30,6 +31,7 @@ import static com.android.quickstep.util.ActiveGestureErrorDetector.GestureEvent
 
 import android.content.Intent;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.Display;
 import android.view.MotionEvent;
 import android.view.RemoteAnimationTarget;
@@ -371,6 +373,39 @@ public class GestureState implements RecentsAnimationCallbacks.RecentsAnimationL
      */
     public void updateRunningTask(@NonNull CachedTaskInfo runningTask) {
         mRunningTask = runningTask;
+    }
+
+    /**
+     * Replaces the cached running task with the one reported in the shell's animation
+     * targets when the task ids diverge. The cached task info can go stale, e.g. when the
+     * task was recreated between the last task stack event and the start of the gesture,
+     * while the targets reflect the tasks that the shell is actually animating.
+     */
+    public void reconcileRunningTaskWithTargets(@Nullable RemoteAnimationTarget[] appTargets) {
+        if (mRunningTask == null || appTargets == null) {
+            return;
+        }
+        RemoteAnimationTarget standardTarget = null;
+        for (RemoteAnimationTarget target : appTargets) {
+            if (target != null
+                    && target.windowConfiguration.getActivityType() == ACTIVITY_TYPE_STANDARD) {
+                standardTarget = target;
+                break;
+            }
+        }
+        if (standardTarget == null || standardTarget.taskInfo == null) {
+            return;
+        }
+        int[] runningTaskIds = getRunningTaskIds(/* getMultipleTasks = */ false);
+        for (int taskId : runningTaskIds) {
+            if (taskId == standardTarget.taskInfo.taskId) {
+                return;
+            }
+        }
+        Log.d(TAG, "Running task ids " + Arrays.toString(runningTaskIds)
+                + " not in animation targets; adopting shell task "
+                + standardTarget.taskInfo.taskId);
+        mRunningTask = mRunningTask.withTopTaskReplaced(standardTarget.taskInfo);
     }
 
     /**

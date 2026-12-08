@@ -67,6 +67,7 @@ import com.android.wm.shell.shared.GroupedTaskInfo;
 import com.android.wm.shell.splitscreen.ISplitScreenListener;
 
 import java.io.PrintWriter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
@@ -447,6 +448,31 @@ public class TopTaskTracker extends ISplitScreenListener.Stub implements TaskSta
             mTopTask = allCachedTasks.isEmpty() ? null : allCachedTasks.get(0);
             mContext = context;
             mActiveDeskId = activeDeskId;
+        }
+
+        /**
+         * Returns a copy of this info where the base task is replaced by {@param taskInfo}.
+         * Used to recover when the cached tasks went stale compared to the tasks actually
+         * reported in a recents animation, e.g. because the task was recreated between the
+         * last task stack event and the start of the gesture.
+         */
+        CachedTaskInfo withTopTaskReplaced(@NonNull TaskInfo taskInfo) {
+            if (enableShellTopTaskTracking()) {
+                return new CachedTaskInfo(GroupedTaskInfo.forFullscreenTasks(taskInfo));
+            }
+            List<TaskInfo> tasks = new ArrayList<>();
+            tasks.add(taskInfo);
+            if (mAllCachedTasks != null) {
+                TaskInfo baseTask = getLegacyBaseTask();
+                int baseTaskId = baseTask != null ? baseTask.taskId : INVALID_TASK_ID;
+                for (TaskInfo cached : mAllCachedTasks) {
+                    if (cached != null && cached.taskId != baseTaskId
+                            && cached.taskId != taskInfo.taskId) {
+                        tasks.add(cached);
+                    }
+                }
+            }
+            return new CachedTaskInfo(tasks, mContext, mDisplayId, mActiveDeskId);
         }
 
         /**

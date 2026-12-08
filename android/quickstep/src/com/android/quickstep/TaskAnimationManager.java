@@ -217,6 +217,7 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
                 mController = controller;
                 mTargets = targets;
                 mTransitionInfo = transitionInfo;
+                mLastGestureState.reconcileRunningTaskWithTargets(targets.apps);
                 // TODO(b/236226779): We can probably get away w/ setting mLastAppearedTaskTargets
                 //  to all appeared targets directly vs just looking at running ones
                 int[] runningTaskIds = mLastGestureState.getRunningTaskIds(targets.apps.length > 1);
@@ -517,6 +518,9 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
     public void notifyRecentsAnimationState(
             RecentsAnimationCallbacks.RecentsAnimationListener listener) {
         if (isRecentsAnimationRunning()) {
+            if (mLastGestureState != null && mTargets != null) {
+                mLastGestureState.reconcileRunningTaskWithTargets(mTargets.apps);
+            }
             listener.onRecentsAnimationStart(mController, mTargets, mTransitionInfo);
         }
         // TODO: Do we actually need to report canceled/finished?
