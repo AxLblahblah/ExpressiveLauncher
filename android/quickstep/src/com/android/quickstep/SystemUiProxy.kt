@@ -1306,6 +1306,56 @@ class SystemUiProxy @Inject constructor(@ApplicationContext private val context:
         return false
     }
 
+    /**
+     * Asks the shell to run a synthetic recents transition, which its implementation treats as a
+     * teardown request when a recents controller is already active: it cancels the last controller
+     * (removing any stuck transition) and starts nothing. A no-op runner is used so a stray
+     * synthetic onAnimationStart is ignored.
+     */
+    fun cancelStaleRecentsTransition(displayId: Int): Boolean {
+        executeWithErrorLog({ "Error cancelling stale recents transition" }) {
+            val binder = recentTasks?.asBinder() ?: return false
+            val data = Parcel.obtain()
+            try {
+                data.writeInterfaceToken(IRecentTasks.DESCRIPTOR)
+                data.writeTypedObject(getRecentsPendingIntent(displayId), 0)
+                data.writeTypedObject(null as Intent?, 0)
+                data.writeTypedObject(Bundle().apply {
+                    putBoolean("is_synthetic_recents_transition", true)
+                }, 0)
+                data.writeStrongInterface(context.iApplicationThread)
+                data.writeStrongInterface(object : IRecentsAnimationRunner.Stub() {
+                    override fun onAnimationStart(
+                        controller: IRecentsAnimationController,
+                        apps: Array<RemoteAnimationTarget>?,
+                        wallpapers: Array<RemoteAnimationTarget>?,
+                        homeContentInsets: Rect?,
+                        minimizedHomeBounds: Rect?,
+                        extras: Bundle?,
+                        transitionInfo: TransitionInfo?,
+                    ) {}
+
+                    override fun onAnimationCanceled(
+                        taskIds: IntArray?,
+                        taskSnapshots: Array<TaskSnapshot?>?,
+                    ) {}
+
+                    override fun onTasksAppeared(
+                        apps: Array<RemoteAnimationTarget>?,
+                        transitionInfo: TransitionInfo?,
+                    ) {}
+                })
+                Log.d(TAG, "cancelStaleRecentsTransition: sending synthetic teardown request")
+                logParcelWords(data, "cancelStaleRecentsTransition request")
+                binder.transact(/* code = */ 6, data, null, IBinder.FLAG_ONEWAY)
+            } finally {
+                data.recycle()
+            }
+            return true
+        }
+        return false
+    }
+
     /** Dumps a parcel as 4-byte words with an ASCII rendering, for wire-format debugging. */
     private fun logParcelWords(parcel: Parcel, label: String) {
         val savedPosition = parcel.dataPosition()

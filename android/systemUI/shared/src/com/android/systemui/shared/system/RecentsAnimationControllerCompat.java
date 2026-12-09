@@ -33,7 +33,8 @@ import com.android.wm.shell.recents.IRecentsAnimationController;
  *
  * <p>The transaction codes below match the on-device shell implementation, which orders its
  * interface methods differently from the AOSP stub compiled into this app (codes 2 and 3 are
- * swapped, and the shell inserts screenshotTask first and setInputConsumerEnabled before
+ * swapped, the shell inserts screenshotTask first, and setInputConsumerEnabled /
+ * setWillFinishToHome / detachNavigationBarFromApp occupy codes 4/5/6 in that order before
  * handOffAnimation).
  */
 public class RecentsAnimationControllerCompat {
@@ -45,9 +46,9 @@ public class RecentsAnimationControllerCompat {
 
     private static final int TRANSACTION_SET_FINISH_TASK_TRANSACTION = 2;
     private static final int TRANSACTION_FINISH = 3;
-    private static final int TRANSACTION_SET_WILL_FINISH_TO_HOME = 4;
-    private static final int TRANSACTION_DETACH_NAVIGATION_BAR_FROM_APP = 5;
-    private static final int TRANSACTION_SET_INPUT_CONSUMER_ENABLED = 6;
+    private static final int TRANSACTION_SET_INPUT_CONSUMER_ENABLED = 4;
+    private static final int TRANSACTION_SET_WILL_FINISH_TO_HOME = 5;
+    private static final int TRANSACTION_DETACH_NAVIGATION_BAR_FROM_APP = 6;
     private static final int TRANSACTION_HAND_OFF_ANIMATION = 7;
 
     private final IBinder mRemote;

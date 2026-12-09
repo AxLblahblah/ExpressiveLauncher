@@ -27,6 +27,7 @@ import android.annotation.Nullable;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.util.ArraySet;
+import android.util.Log;
 import android.view.RemoteAnimationTarget;
 import android.view.SurfaceControl;
 import android.window.TransitionInfo;
@@ -131,6 +132,11 @@ public class RecentsAnimationCallbacks implements
                 .count() > 0;
         if (appCount == 0 && (!(mContainer instanceof RecentsWindowManager)
                 || isOpeningHome)) {
+            Log.w(TAG, "Recents animation start with no closing targets; cancelling. appCount="
+                    + appCount + " isOpeningHome=" + isOpeningHome
+                    + " appTargets=" + (appTargets == null ? -1 : appTargets.length)
+                    + " container=" + (mContainer == null ? "null" : mContainer.getClass()
+                    .getSimpleName()));
             if (Utilities.ATLEAST_S) ActiveGestureProtoLogProxy.logOnRecentsAnimationStartCancelled();
             // Edge case, if there are no closing app targets, then Launcher has nothing to handle
             notifyAnimationCanceled();

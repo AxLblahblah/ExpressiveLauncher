@@ -171,6 +171,9 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
             } else {
                 Log.w(TAG, msg);
             }
+            // Ask the shell to tear down the stale controller via its own synthetic-transition
+            // recovery path before starting a fresh animation.
+            getSystemUiProxy().cancelStaleRecentsTransition(mDisplayId);
         }
         // But force-finish it anyways
         finishRunningRecentsAnimation(false /* toHome */, true /* forceFinish */,
@@ -217,6 +220,8 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
                 mController = controller;
                 mTargets = targets;
                 mTransitionInfo = transitionInfo;
+                Log.d(TAG, "onRecentsAnimationStart: apps="
+                        + (targets == null ? -1 : targets.apps.length));
                 mLastGestureState.reconcileRunningTaskWithTargets(targets.apps);
                 // TODO(b/236226779): We can probably get away w/ setting mLastAppearedTaskTargets
                 //  to all appeared targets directly vs just looking at running ones
@@ -249,6 +254,7 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
 
             @Override
             public void onRecentsAnimationCanceled(HashMap<Integer, ThumbnailData> thumbnailDatas) {
+                Log.w(TAG, "onRecentsAnimationCanceled: thumbnails=" + thumbnailDatas.size());
                 if (mRecentsAnimationStartPending) {
                     if (Utilities.ATLEAST_S) ActiveGestureProtoLogProxy.logStartRecentsAnimationCallback(
                             "onRecentsAnimationCanceled");
@@ -261,6 +267,7 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
 
             @Override
             public void onRecentsAnimationFinished(RecentsAnimationController controller) {
+                Log.d(TAG, "onRecentsAnimationFinished: controller=" + controller);
                 if (mRecentsAnimationStartPending) {
                     if (Utilities.ATLEAST_S) ActiveGestureProtoLogProxy.logStartRecentsAnimationCallback(
                             "onRecentsAnimationFinished");
