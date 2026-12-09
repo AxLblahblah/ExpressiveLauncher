@@ -139,6 +139,8 @@ public class RecentsAnimationController {
     @UiThread
     public void finishController(boolean toRecents, Runnable callback, boolean sendUserLeaveHint,
             boolean forceFinish) {
+        Log.w(TAG, "finishController toRecents=" + toRecents + " sendUserLeaveHint="
+                + sendUserLeaveHint + " forceFinish=" + forceFinish, new Exception());
         mPendingFinishCallbacks.add(callback);
         if (!forceFinish && mFinishRequested) {
             // If finish has already been requested, then add the callback to the pending list.

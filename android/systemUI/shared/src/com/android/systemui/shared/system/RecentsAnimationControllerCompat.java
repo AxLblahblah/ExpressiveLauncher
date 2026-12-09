@@ -16,6 +16,8 @@
 
 package com.android.systemui.shared.system;
 
+import android.os.IBinder;
+import android.os.Parcel;
 import android.os.RemoteException;
 import android.util.Log;
 import android.view.RemoteAnimationTarget;
@@ -26,24 +28,41 @@ import android.window.WindowAnimationState;
 import com.android.internal.os.IResultReceiver;
 import com.android.wm.shell.recents.IRecentsAnimationController;
 
+/**
+ * Speaks the binder protocol of the device's recents controller directly.
+ *
+ * <p>The transaction codes below match the on-device shell implementation, which orders its
+ * interface methods differently from the AOSP stub compiled into this app (codes 2 and 3 are
+ * swapped, and the shell inserts screenshotTask first and setInputConsumerEnabled before
+ * handOffAnimation).
+ */
 public class RecentsAnimationControllerCompat {
 
     private static final String TAG = RecentsAnimationControllerCompat.class.getSimpleName();
 
-    private IRecentsAnimationController mAnimationController;
+    private static final String DESCRIPTOR =
+            "com.android.wm.shell.recents.IRecentsAnimationController";
 
-    public RecentsAnimationControllerCompat() { }
+    private static final int TRANSACTION_SET_FINISH_TASK_TRANSACTION = 2;
+    private static final int TRANSACTION_FINISH = 3;
+    private static final int TRANSACTION_SET_WILL_FINISH_TO_HOME = 4;
+    private static final int TRANSACTION_DETACH_NAVIGATION_BAR_FROM_APP = 5;
+    private static final int TRANSACTION_SET_INPUT_CONSUMER_ENABLED = 6;
+    private static final int TRANSACTION_HAND_OFF_ANIMATION = 7;
+
+    private final IBinder mRemote;
+
+    public RecentsAnimationControllerCompat() {
+        mRemote = null;
+    }
 
     public RecentsAnimationControllerCompat(IRecentsAnimationController animationController) {
-        mAnimationController = animationController;
+        mRemote = animationController.asBinder();
     }
 
     public void setInputConsumerEnabled(boolean enabled) {
-        try {
-            mAnimationController.setInputConsumerEnabled(enabled);
-        } catch (RemoteException e) {
-            Log.e(TAG, "Failed to set input consumer enabled state", e);
-        }
+        transactBoolean(TRANSACTION_SET_INPUT_CONSUMER_ENABLED, enabled,
+                "Failed to set input consumer enabled state");
     }
 
     /**
@@ -57,10 +76,23 @@ public class RecentsAnimationControllerCompat {
     public void setFinishTaskTransaction(int taskId,
             PictureInPictureSurfaceTransaction finishTransaction,
             SurfaceControl overlay) {
+        if (mRemote == null) {
+            return;
+        }
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
         try {
-            mAnimationController.setFinishTaskTransaction(taskId, finishTransaction, overlay);
+            data.writeInterfaceToken(DESCRIPTOR);
+            data.writeInt(taskId);
+            data.writeTypedObject(finishTransaction, 0);
+            data.writeTypedObject(overlay, 0);
+            mRemote.transact(TRANSACTION_SET_FINISH_TASK_TRANSACTION, data, reply, 0);
+            reply.readException();
         } catch (RemoteException e) {
             Log.d(TAG, "Failed to set finish task bounds", e);
+        } finally {
+            data.recycle();
+            reply.recycle();
         }
     }
 
@@ -71,15 +103,25 @@ public class RecentsAnimationControllerCompat {
      *                          app.
      */
     public void finish(boolean toHome, boolean sendUserLeaveHint, IResultReceiver finishCb) {
+        if (mRemote == null) {
+            sendFinishCallback(finishCb);
+            return;
+        }
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
         try {
-            mAnimationController.finish(toHome, sendUserLeaveHint, finishCb);
-        } catch (RemoteException e) {
+            data.writeInterfaceToken(DESCRIPTOR);
+            data.writeBoolean(toHome);
+            data.writeBoolean(sendUserLeaveHint);
+            data.writeStrongInterface(finishCb);
+            mRemote.transact(TRANSACTION_FINISH, data, reply, 0);
+            reply.readException();
+        } catch (Exception e) {
             Log.e(TAG, "Failed to finish recents animation", e);
-            try {
-                finishCb.send(0, null);
-            } catch (Exception ex) {
-                // Local call, can ignore
-            }
+            sendFinishCallback(finishCb);
+        } finally {
+            data.recycle();
+            reply.recycle();
         }
     }
 
@@ -87,21 +129,28 @@ public class RecentsAnimationControllerCompat {
      * @see {{@link IRecentsAnimationController#setWillFinishToHome(boolean)}}.
      */
     public void setWillFinishToHome(boolean willFinishToHome) {
-        try {
-            mAnimationController.setWillFinishToHome(willFinishToHome);
-        } catch (RemoteException e) {
-            Log.e(TAG, "Failed to set overview reached state", e);
-        }
+        transactBoolean(TRANSACTION_SET_WILL_FINISH_TO_HOME, willFinishToHome,
+                "Failed to set overview reached state");
     }
 
     /**
      * @see IRecentsAnimationController#handOffAnimation
      */
     public void handOffAnimation(RemoteAnimationTarget[] targets, WindowAnimationState[] states) {
+        if (mRemote == null) {
+            return;
+        }
+        Parcel data = Parcel.obtain();
         try {
-            mAnimationController.handOffAnimation(targets, states);
+            data.writeInterfaceToken(DESCRIPTOR);
+            data.writeTypedArray(targets, 0);
+            data.writeTypedArray(states, 0);
+            mRemote.transact(TRANSACTION_HAND_OFF_ANIMATION, data, null,
+                    IBinder.FLAG_ONEWAY);
         } catch (RemoteException e) {
             Log.e(TAG, "Failed to hand off animation", e);
+        } finally {
+            data.recycle();
         }
     }
 
@@ -109,10 +158,34 @@ public class RecentsAnimationControllerCompat {
      * @see IRecentsAnimationController#detachNavigationBarFromApp
      */
     public void detachNavigationBarFromApp(boolean moveHomeToTop) {
+        transactBoolean(TRANSACTION_DETACH_NAVIGATION_BAR_FROM_APP, moveHomeToTop,
+                "Failed to detach the navigation bar from app");
+    }
+
+    private void transactBoolean(int code, boolean value, String errorMsg) {
+        if (mRemote == null) {
+            return;
+        }
+        Parcel data = Parcel.obtain();
+        Parcel reply = Parcel.obtain();
         try {
-            mAnimationController.detachNavigationBarFromApp(moveHomeToTop);
+            data.writeInterfaceToken(DESCRIPTOR);
+            data.writeBoolean(value);
+            mRemote.transact(code, data, reply, 0);
+            reply.readException();
         } catch (RemoteException e) {
-            Log.e(TAG, "Failed to detach the navigation bar from app", e);
+            Log.e(TAG, errorMsg, e);
+        } finally {
+            data.recycle();
+            reply.recycle();
+        }
+    }
+
+    private void sendFinishCallback(IResultReceiver finishCb) {
+        try {
+            finishCb.send(0, null);
+        } catch (Exception ex) {
+            // Local call, can ignore
         }
     }
 }
