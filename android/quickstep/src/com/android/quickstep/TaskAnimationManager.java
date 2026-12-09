@@ -169,7 +169,7 @@ public class TaskAnimationManager implements RecentsAnimationCallbacks.RecentsAn
             if (FeatureFlags.IS_STUDIO_BUILD) {
                 throw new IllegalArgumentException(msg);
             } else {
-                Log.e(TAG, msg, new Exception());
+                Log.w(TAG, msg);
             }
         }
         // But force-finish it anyways

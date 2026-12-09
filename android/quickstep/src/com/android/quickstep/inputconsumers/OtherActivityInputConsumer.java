@@ -74,6 +74,7 @@ public class OtherActivityInputConsumer extends ContextWrapper implements InputC
 
     private static final String TAG = "OtherActivityInputConsumer";
     private static final boolean DEBUG = true;
+    private static final boolean CONTINUE_RUNNING_RECENTS_ANIMATION = false;
 
     public static final String DOWN_EVT = "OtherActivityInputConsumer.DOWN";
     private static final String UP_EVT = "OtherActivityInputConsumer.UP";
@@ -155,7 +156,8 @@ public class OtherActivityInputConsumer extends ContextWrapper implements InputC
         mInputMonitorCompat = inputMonitorCompat;
         mInputEventReceiver = inputEventReceiver;
 
-        boolean continuingPreviousGesture = mTaskAnimationManager.isRecentsAnimationRunning();
+        boolean continuingPreviousGesture = CONTINUE_RUNNING_RECENTS_ANIMATION
+                && mTaskAnimationManager.isRecentsAnimationRunning();
         mIsDeferredDownTarget = !continuingPreviousGesture && isDeferredDownTarget;
 
         mTouchSlop = mDeviceState.getTouchSlop();
@@ -440,7 +442,8 @@ public class OtherActivityInputConsumer extends ContextWrapper implements InputC
             Log.d(TAG, "startTouchTrackingForWindowAnimation: isRecentsAnimationRunning="
                     + mTaskAnimationManager.isRecentsAnimationRunning());
         }
-        if (mTaskAnimationManager.isRecentsAnimationRunning()) {
+        if (CONTINUE_RUNNING_RECENTS_ANIMATION
+                && mTaskAnimationManager.isRecentsAnimationRunning()) {
             mActiveCallbacks = mTaskAnimationManager.continueRecentsAnimation(mGestureState);
             mActiveCallbacks.removeListener(mCleanupHandler);
             mActiveCallbacks.addListener(mInteractionHandler);
