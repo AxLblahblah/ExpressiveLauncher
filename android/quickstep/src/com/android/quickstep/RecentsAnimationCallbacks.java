@@ -132,7 +132,7 @@ public class RecentsAnimationCallbacks implements
                 .count() > 0;
         if (appCount == 0 && (!(mContainer instanceof RecentsWindowManager)
                 || isOpeningHome)) {
-            Log.w(TAG, "Recents animation start with no closing targets; cancelling. appCount="
+            Log.w("RecentsAnimationCallbacks", "Recents animation start with no closing targets; cancelling. appCount="
                     + appCount + " isOpeningHome=" + isOpeningHome
                     + " appTargets=" + (appTargets == null ? -1 : appTargets.length)
                     + " container=" + (mContainer == null ? "null" : mContainer.getClass()
